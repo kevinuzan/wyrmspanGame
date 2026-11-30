@@ -2070,7 +2070,7 @@
         // Ícones oficiais de ninhos à direita
         let nestsHtml = "";
         for (let i = 0; i < (card.ninhos || 0); i++) {
-          nestsHtml += `<span title="Espaço de Ninho">${getIconHtml("ovo", "w-3.5 h-3.5")}</span>`;
+          nestsHtml += `<span title="Espaço de Ninho" style="display:inline-block;width:14px;height:17px;border:2px dashed #8a6a3c;border-radius:50% 50% 50% 50% / 60% 60% 40% 40%;background:rgba(138,106,60,.08)"></span>`;
         }
 
         el.className = `physical-dragon-card rounded-xl flex flex-col justify-between ${options.selectable ? 'cursor-pointer' : ''} ${options.selected ? 'ring-3 ring-emerald-700' : ''}`;
@@ -2107,7 +2107,7 @@
                 ${getDragonIllustrationSVG(card)}
               </div>
 
-              <div class="grid grid-cols-2 gap-0.5 z-10 max-w-[34px] justify-items-center">
+              <div class="grid grid-cols-2 gap-1 z-10 max-w-[40px] justify-items-center items-center">
                 ${nestsHtml || '<span class="text-[9px] text-stone-400">—</span>'}
               </div>
             </div>
@@ -2552,7 +2552,9 @@
             let nestsVisual = "";
             for (let nIdx = 0; nIdx < (d.ninhos || 0); nIdx++) {
               const filled = nIdx < eggs;
-              nestsVisual += `<span class="${filled ? 'opacity-100 scale-110' : 'opacity-30 grayscale'}" title="${filled ? 'Ovo colocado' : 'Ninho vazio'}">${getIconHtml("ovo", "w-3 h-3")}</span>`;
+              nestsVisual += filled
+                ? `<span title="Ovo colocado" style="display:inline-flex;filter:drop-shadow(0 0 3px rgba(245,158,11,.95)) drop-shadow(0 1px 1px rgba(0,0,0,.5))">${getIconHtml("ovo", "w-5 h-5")}</span>`
+                : `<span title="Espaço de ninho livre" style="display:inline-block;width:14px;height:17px;border:2px dashed #8a6a3c;border-radius:50% 50% 50% 50% / 60% 60% 40% 40%;background:rgba(138,106,60,.08)"></span>`;
             }
 
             colsHtml += `
@@ -2580,7 +2582,7 @@
                     <div class="flex-1 px-0.5 flex items-center justify-center scale-90">
                       ${getDragonIllustrationSVG(d)}
                     </div>
-                    <div class="grid grid-cols-2 gap-0.5 z-10 max-w-[30px] justify-items-center">
+                    <div class="grid grid-cols-2 gap-1 z-10 max-w-[48px] justify-items-center items-center">
                       ${nestsVisual || '<span class="text-[8px] text-stone-400">—</span>'}
                     </div>
                   </div>
