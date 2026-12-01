@@ -140,6 +140,9 @@
     @keyframes pmPulse { 0%,100% { outline-color: #f59e0b; } 50% { outline-color: #fde047; transform: scale(1.015); } }
     #pm-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 56; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 14px; background: #fff7e0; border: 2px solid #b45309; box-shadow: 0 10px 28px rgba(24,18,12,.45); font-size: 13px; font-weight: 700; color: #292524; max-width: 92vw; }
     #pm-bar.hidden { display: none; }
+    #pm-bar.bm-bottom { top: auto; bottom: 14px; }
+    .bm-pick { outline: 4px solid #f59e0b; outline-offset: 1px; box-shadow: 0 0 0 5px rgba(245,158,11,.35), 0 0 20px rgba(245,158,11,.8) !important; cursor: pointer !important; animation: bmPulse 1.2s ease-in-out infinite; }
+    @keyframes bmPulse { 50% { box-shadow: 0 0 0 8px rgba(245,158,11,.15), 0 0 26px rgba(245,158,11,.5); } }
 
     /* ===== Pagar ovos: fontes destacadas + ovo voando ===== */
     .ep-source { position: relative; z-index: 20; cursor: pointer !important; outline: 4px solid #dc2626; outline-offset: 2px; animation: epPulse 1s ease-in-out infinite; box-shadow: 0 0 22px rgba(220,38,38,.65) !important; }
@@ -738,11 +741,11 @@
           </div>
           <div class="space-y-2.5">
             <div>
-              <div class="text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1">Dragões Disponíveis</div>
+              <div class="flex items-center justify-between mb-1"><div class="text-[11px] font-bold uppercase tracking-wider text-stone-600">Dragões Disponíveis</div><button id="btn-deck-dragons" class="px-2 py-1 rounded-lg text-[11px] font-bold border border-stone-400 bg-stone-200 text-stone-500 inline-flex items-center gap-1" disabled></button></div>
               <div id="display-dragons" class="grid grid-cols-3 gap-2"></div>
             </div>
             <div>
-              <div class="text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1">Cartas de Caverna Disponíveis</div>
+              <div class="flex items-center justify-between mb-1"><div class="text-[11px] font-bold uppercase tracking-wider text-stone-600">Cartas de Caverna Disponíveis</div><button id="btn-deck-caves" class="px-2 py-1 rounded-lg text-[11px] font-bold border border-stone-400 bg-stone-200 text-stone-500 inline-flex items-center gap-1" disabled></button></div>
               <div id="display-caves" class="grid grid-cols-3 gap-2"></div>
             </div>
           </div>
@@ -2227,6 +2230,7 @@
       pmDecorate();
       epDecorate();
       lpDecorate();
+      bmBar();
       if (engineOwner) scheduleSync();
     }
 
@@ -2778,21 +2782,71 @@
       });
     }
 
+    let BM = null; // modo "comprar carta" direto na Exibição
+    function bmFinish(picked) {
+      const r = BM && BM.resolve;
+      BM = null;
+      document.getElementById("pm-bar").classList.add("hidden");
+      document.getElementById("pm-bar").classList.remove("bm-bottom");
+      document.getElementById("pm-cancel").style.display = "";
+      renderAll();
+      if (r) r(picked);
+    }
+    function bmTakeDisplay(idx) {
+      if (!BM) return;
+      const arr = BM.isDragon ? gameState.displayDragons : gameState.displayCaves;
+      const picked = arr.splice(idx, 1)[0];
+      if (!picked) return;
+      BM.player.hand.push(picked);
+      addLog(`${BM.player.name} pegou ${picked.nome || "uma carta"} da Exibição.`);
+      bmFinish(picked);
+    }
+    function bmTakeDeck() {
+      if (!BM || BM.source !== "any") return;
+      const drawn = BM.isDragon ? drawDragonFromDeck() : drawCaveFromDeck();
+      if (drawn) BM.player.hand.push(drawn);
+      addLog(`${BM.player.name} comprou ${BM.label} do baralho fechado.`);
+      bmFinish(drawn);
+    }
     function renderDisplayMarket() {
       document.getElementById("deck-dragons-count").innerHTML = `${getIconHtml("dragao", "w-3.5 h-3.5")} Baralho: ${gameState.dragonDeck.length}`;
       document.getElementById("deck-caves-count").innerHTML = `${getIconHtml("caverna", "w-3.5 h-3.5")} Baralho: ${gameState.caveDeck.length}`;
 
-      const dContainer = document.getElementById("display-dragons");
-      dContainer.innerHTML = "";
-      gameState.displayDragons.forEach(card => {
-        dContainer.appendChild(createCardElement(card));
+      const fill = (id, arr, isDragon) => {
+        const cont = document.getElementById(id);
+        cont.innerHTML = "";
+        const active = BM && BM.isDragon === isDragon;
+        arr.forEach((card, idx) => {
+          const el = createCardElement(card);
+          if (active) {
+            el.classList.add("bm-pick");
+            el.onclick = () => bmTakeDisplay(idx);
+          }
+          cont.appendChild(el);
+        });
+      };
+      fill("display-dragons", gameState.displayDragons, true);
+      fill("display-caves", gameState.displayCaves, false);
+
+      [["btn-deck-dragons", true, gameState.dragonDeck.length], ["btn-deck-caves", false, gameState.caveDeck.length]].forEach(([id, isDragon, n]) => {
+        const b = document.getElementById(id);
+        const on = Boolean(BM && BM.isDragon === isDragon && BM.source === "any" && n > 0);
+        b.disabled = !on;
+        b.innerHTML = `🂠 Baralho fechado (${n})`;
+        b.className = `px-2 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${on ? "bm-pick bg-[#2c1f18] text-amber-100 border-amber-600" : "bg-stone-200 text-stone-500 border-stone-400"}`;
+        b.onclick = on ? bmTakeDeck : null;
       });
 
-      const cContainer = document.getElementById("display-caves");
-      cContainer.innerHTML = "";
-      gameState.displayCaves.forEach(card => {
-        cContainer.appendChild(createCardElement(card));
-      });
+      bmBar();
+    }
+    function bmBar() {
+      const bar = document.getElementById("pm-bar");
+      if (BM) {
+        document.getElementById("pm-cancel").style.display = "none";
+        document.getElementById("pm-text").textContent = `🃏 Ganhe 1 ${BM.label}: clique numa carta da Exibição${BM.source === "any" ? " ou no Baralho fechado" : ""}`;
+        bar.classList.add("bm-bottom");
+        bar.classList.remove("hidden");
+      } else bar.classList.remove("bm-bottom");
     }
 
     function renderGuildBoard() {
@@ -3155,6 +3209,15 @@
         }
         renderAll();
         return drawn;
+      }
+
+      if (!SANDBOX && !player.isBot && player.id === myIdx) {
+        return new Promise(resolve => {
+          BM = { player, isDragon, source, resolve, label };
+          renderAll();
+          const mid = document.getElementById("mid-column");
+          if (mid) mid.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        });
       }
 
       return new Promise(resolve => {
