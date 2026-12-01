@@ -1193,6 +1193,13 @@
     const pts = [...up, ...dn];
     return "M" + pts.map(p => f1(p[0]) + " " + f1(p[1])).join("L") + "Z";
   }
+  function bandPath(D, lo, hi, a = 0, b = 1) {
+    const seg = D.filter(d => d.t >= a && d.t <= b);
+    if (seg.length < 3) return "";
+    const p1 = seg.map(d => [d.x + d.nx * d.w * lo, d.y + d.ny * d.w * lo]);
+    const p2 = seg.map(d => [d.x + d.nx * d.w * hi, d.y + d.ny * d.w * hi]).reverse();
+    return "M" + [...p1, ...p2].map(p => f1(p[0]) + " " + f1(p[1])).join("L") + "Z";
+  }
   function bellyPath(D, a, b, amt = 0.55) {
     const seg = D.filter(d => d.t >= a && d.t <= b);
     if (seg.length < 3) return "";
@@ -1239,7 +1246,11 @@
     d += `Q${f1(sx - 12 * k)} ${f1(sy + 4 * k)} ${f1(sx)} ${f1(sy)}Z`;
     const col = far ? C.wingFar : C.wing;
     let ribsSvg = tips.map(tp => `<path d="M${f1(wr[0])} ${f1(wr[1])}L${f1(tp[0])} ${f1(tp[1])}" stroke="${C.wingLine}" stroke-width="0.9" fill="none"/>`).join("");
-    return `<path d="${d}" fill="${col}" stroke="${C.line}" stroke-width="0.7" stroke-linejoin="round"/>${ribsSvg}<path d="M${f1(sx)} ${f1(sy)}L${f1(wr[0])} ${f1(wr[1])}" stroke="${C.wingLine}" stroke-width="1.6" stroke-linecap="round" fill="none"/>`;
+    const gid = "wg" + Math.round(sx * 10) + "_" + Math.round(sy * 10) + (far ? "f" : "n");
+    const R = f1(48 * k);
+    const mem = `<defs><radialGradient id="${gid}" gradientUnits="userSpaceOnUse" cx="${f1(sx)}" cy="${f1(sy)}" r="${R}"><stop offset="0" stop-color="#0b0604" stop-opacity=".5"/><stop offset=".5" stop-color="#0b0604" stop-opacity=".14"/><stop offset="1" stop-color="#fff4e0" stop-opacity=".22"/></radialGradient></defs>`;
+    const veins = tips.map(tp => `<path d="M${f1(sx - 3 * k)} ${f1(sy - 6 * k)}Q${f1((sx + tp[0]) / 2)} ${f1((sy + tp[1]) / 2 - 2 * k)} ${f1(tp[0] * 0.55 + sx * 0.45)} ${f1(tp[1] * 0.55 + sy * 0.45 + 1.5 * k)}" stroke="#000" stroke-opacity=".16" stroke-width=".5" fill="none"/>`).join("");
+    return mem + `<path d="${d}" fill="${col}" stroke="${C.line}" stroke-width="0.7" stroke-linejoin="round"/><path d="${d}" fill="url(#${gid})"/>${veins}${ribsSvg}<path d="M${f1(sx)} ${f1(sy)}L${f1(wr[0])} ${f1(wr[1])}" stroke="${C.wingLine}" stroke-width="1.6" stroke-linecap="round" fill="none"/>`;
   }
   function featherWing(sx, sy, k, C, far) {
     let s = ""; const n = 7;
@@ -1272,8 +1283,8 @@
     const horn = (len, curve, col) => `<path d="M-1 -4.5Q${f1(-5 - len * 0.3)} ${f1(-9 - curve)} ${f1(-9 - len)} ${f1(-8 - len * 0.6)}Q${f1(-5)} ${f1(-5)} 2 -3Z" fill="${col}" stroke="${C.line}" stroke-width="0.5"/>`;
     const eye = (ex, ey, r) => {
       const open = shy ? r * 1.25 : r;
-      return `<ellipse cx="${ex}" cy="${ey}" rx="${f1(open)}" ry="${f1(open * (aggr ? 0.7 : 0.95))}" fill="#fffdf5" stroke="${C.line}" stroke-width="0.4"/>` +
-        `<ellipse cx="${f1(ex + 0.3)}" cy="${ey}" rx="${f1(open * 0.62)}" ry="${f1(open * (aggr ? 0.55 : 0.8))}" fill="${eyeCol}"/><circle cx="${f1(ex + 0.5)}" cy="${f1(ey)}" r="${f1(open * 0.28)}" fill="#14100c"/><circle cx="${f1(ex + 0.1)}" cy="${f1(ey - open * 0.3)}" r="${f1(open * 0.18)}" fill="#fff"/>` +
+      return `<ellipse cx="${ex}" cy="${ey}" rx="${f1(open)}" ry="${f1(open * (aggr ? 0.7 : 0.95))}" fill="#3a2a14" stroke="${C.line}" stroke-width="0.4"/>` +
+        `<ellipse cx="${f1(ex + 0.3)}" cy="${ey}" rx="${f1(open * 0.78)}" ry="${f1(open * (aggr ? 0.6 : 0.84))}" fill="${eyeCol}"/><ellipse cx="${f1(ex + 0.3)}" cy="${f1(ey + open * 0.25)}" rx="${f1(open * 0.7)}" ry="${f1(open * 0.4)}" fill="#fff" opacity=".22"/><ellipse cx="${f1(ex + 0.5)}" cy="${f1(ey)}" rx="${f1(open * 0.17)}" ry="${f1(open * 0.7)}" fill="#0c0906"/><circle cx="${f1(ex + 0.1)}" cy="${f1(ey - open * 0.3)}" r="${f1(open * 0.18)}" fill="#fff"/>` +
         (aggr ? `<path d="M${f1(ex - open * 1.3)} ${f1(ey - open * 1.6)}L${f1(ex + open * 1.2)} ${f1(ey - open * 0.5)}" stroke="${C.line}" stroke-width="1" stroke-linecap="round"/>` : "");
     };
     const teeth = aggr ? `<path d="M7 1.8l1 2l1 -2l1 2l1 -2l1 2" fill="#fffdf5" stroke="${C.line}" stroke-width="0.3"/>` : "";
@@ -1381,7 +1392,8 @@
     const auraStops = aura.length === 1 ? `<stop offset="0" stop-color="${aura[0]}" stop-opacity=".55"/><stop offset="1" stop-color="${aura[0]}" stop-opacity="0"/>` :
       `<stop offset="0" stop-color="${aura[0]}" stop-opacity=".5"/><stop offset=".55" stop-color="${aura[1]}" stop-opacity=".32"/><stop offset="1" stop-color="${aura[aura.length - 1]}" stop-opacity="0"/>`;
     const bodyFill = C.rainbow ? `url(#${id}r)` : `url(#${id}b)`;
-    let defs = `<radialGradient id="${id}a" cx="50%" cy="52%" r="55%">${auraStops}</radialGradient>` +
+    const filt = `<pattern id="${id}sc" width="4.2" height="3.4" patternUnits="userSpaceOnUse"><path d="M0 1.7q2.1 -2.4 4.2 0M-2.1 3.4q2.1 -2.4 4.2 0M2.1 3.4q2.1 -2.4 4.2 0" stroke="#000" stroke-opacity=".3" stroke-width=".42" fill="none"/></pattern>`;
+    let defs = filt + `<radialGradient id="${id}a" cx="50%" cy="52%" r="55%">${auraStops}</radialGradient>` +
       `<linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.body}"/><stop offset="1" stop-color="${C.bodyDark}"/></linearGradient>` +
       `<linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e8554a"/><stop offset=".25" stop-color="#f0b429"/><stop offset=".5" stop-color="#4fb477"/><stop offset=".75" stop-color="#3f8fd9"/><stop offset="1" stop-color="#9a5fd1"/></linearGradient>`;
     const baseC = { ...C };
@@ -1393,12 +1405,16 @@
     const nm = strip(card.nome);
     const patKind = /listrad|tigr|zebr/.test(nm) ? "stripes" : /pintad|salpic|varieg|malhad|leopard|mancha/.test(nm) ? "spots" : (rnd() < 0.3 ? (rnd() < 0.5 ? "stripes" : "spots") : "none");
     const patCol = hsl(C.h + 180, 30, 22, 0.32);
+    let clipN = 0;
     const body = (D, strokeW = 0.9) => {
       const bp = tubePath(D);
       let pat = "";
       if (patKind === "stripes") D.forEach((d, i) => { if (d.t < 0.12 || d.t > 0.9 || i % 4) return; pat += `<path d="M${f1(d.x - d.nx * d.w * 1.2 - d.dx * 1.5)} ${f1(d.y - d.ny * d.w * 1.2 - d.dy * 1.5)}L${f1(d.x + d.nx * d.w * 1.2 + d.dx * 1.5)} ${f1(d.y + d.ny * d.w * 1.2 + d.dy * 1.5)}" stroke="${patCol}" stroke-width="${f1(1.2 + d.w * 0.16)}"/>`; });
       else if (patKind === "spots") D.forEach((d, i) => { if (d.t < 0.12 || d.t > 0.9 || i % 3) return; const o = ((i * 37) % 7 - 3) / 3 * d.w * 0.55; pat += `<circle cx="${f1(d.x + d.nx * o)}" cy="${f1(d.y + d.ny * o)}" r="${f1(0.9 + d.w * 0.14)}" fill="${patCol}"/>`; });
-      return `<path d="${bp}" fill="${bodyFill}" stroke="${C.line}" stroke-width="${strokeW}" stroke-linejoin="round"/>` + (pat ? `<clipPath id="${id}c${D.length}"><path d="${bp}"/></clipPath><g clip-path="url(#${id}c${D.length})">${pat}</g>` : "");
+      const cid = `${id}c${++clipN}`;
+      const shade = `<path d="${bandPath(D, -1.05, -0.45)}" fill="#0b0604" opacity=".30"/><path d="${bandPath(D, -1.05, -0.8)}" fill="#0b0604" opacity=".22"/>` +
+        `<path d="${bandPath(D, 0.28, 0.82)}" fill="#fff6e0" opacity=".20"/><path d="${bandPath(D, 0.5, 0.68)}" fill="#ffffff" opacity=".24"/>`;
+      return `<path d="${bp}" fill="${bodyFill}" stroke="${C.line}" stroke-width="${strokeW * 0.7}" stroke-linejoin="round"/><clipPath id="${cid}"><path d="${bp}"/></clipPath><g clip-path="url(#${cid})"><path d="${bp}" fill="url(#${id}sc)"/>${shade}${pat}</g>`;
     };
     const scaleDots = (D, a, b, step = 3) => { let s = ""; D.forEach((d, i) => { if (d.t < a || d.t > b || i % step) return; s += `<path d="M${f1(d.x - 1.4)} ${f1(d.y + 0.8)}q1.4 -2 2.8 0" stroke="${C.line}" stroke-width="0.45" fill="none" opacity=".45"/>`; }); return s; };
 
@@ -1515,7 +1531,6 @@
   root.dragonArt = dragonArt;
   if (typeof module !== "undefined") module.exports = { dragonArt };
 })(typeof window !== "undefined" ? window : globalThis);
-
     function dragonScoreBadgeSVG(pv) {
       return `<svg viewBox="0 0 56 62" class="dc-badge" role="img" aria-label="${pv} pontos de vitória" style="filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))">
   <!-- corpo enrolado -->
@@ -1563,7 +1578,9 @@
           host.appendChild(sym);
           C[key] = true;
         }
-        return `<svg viewBox="0 0 120 74" class="${cls || "w-full h-[72px]"}" role="img" aria-label="${(card.nome || "").replace(/"/g, "")}"><use href="#${key}"/></svg>`;
+        return cls
+          ? `<svg viewBox="6 9 108 60" class="${cls}" role="img" aria-label="${(card.nome || "").replace(/"/g, "")}"><use href="#${key}" width="120" height="74"/></svg>`
+          : `<svg viewBox="0 0 120 74" class="w-full h-[72px]" role="img" aria-label="${(card.nome || "").replace(/"/g, "")}"><use href="#${key}"/></svg>`;
       }
       catch (e) { return getDragonIllustrationSVG_old(card); }
     }
