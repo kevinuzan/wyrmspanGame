@@ -253,7 +253,7 @@
     .dragon-full .trait-ribbon { font-size: max(8px, 4cqw); padding: 0.6cqw 4cqw 0.6cqw 8cqw; transform: rotate(-6deg); transform-origin: right bottom; }
     .dragon-full .dc-text { height: 38cqw; flex: none; gap: 2cqw; padding: 2cqw 3.5cqw 0 3.5cqw; overflow: hidden; }
     .dragon-full .dc-abil { width: 8.4cqw; height: 8.4cqw; }
-    .dragon-full .dc-text p { font-size: max(9px, 4.5cqw); line-height: 1.28; }
+    .dragon-full .dc-text p { font-size: max(6.5px, 4.5cqw); line-height: 1.25; }
     .dragon-full .dc-text svg:not(.dc-abil svg) { width: 1.05em; height: 1.05em; }
     /* Fundo aquarelado das cartas de caverna */
     .cave-art-bg {
@@ -359,7 +359,7 @@
 
     /* Exibição de cartas compacta: 3 por linha; ao passar o mouse a carta aumenta para leitura */
     #display-dragons .physical-dragon-card, #display-caves .physical-cave-card { transform-origin: center top; }
-    #display-dragons .physical-dragon-card:hover, #display-caves .physical-cave-card:hover { transform: scale(1.75); z-index: 60; }
+    #display-dragons .physical-dragon-card:hover, #display-caves .physical-cave-card:hover { transform: scale(1.4); z-index: 60; }
     #display-caves .physical-cave-card:hover { transform-origin: center bottom; }
 
     /* Modo "ajustar à tela": painel esquerdo estreito e textos do tabuleiro maiores */
@@ -509,6 +509,7 @@
                 <option value="navegantes">Guilda dos Navegantes</option>
                 <option value="terras_altas">Guilda das Terras Altas</option>
                 <option value="floresta_tropical">Guilda da Floresta Tropical</option>
+                <option value="planicies">Guilda das Planícies</option>
               </select>
             </div>
             <div class="p-3 rounded-xl bg-amber-50/90 border border-amber-300/80 text-xs text-stone-800 leading-relaxed space-y-1">
@@ -1049,47 +1050,86 @@
       { idx: 11, label: "Leite", iconName: "leite", isBrown: false, reward: { op: "ganhe", rec: "leite", n: 1 } }
     ];
 
+    // Capacidades de 2–3 jogadores. Com 4–5 jogadores, cada espaço de habilidade ganha +1 vaga (as linhas de PV impressos não mudam).
     const GUILD_SHEETS = {
       navegantes: {
         id: "navegantes",
         nome: "Guilda dos Navegantes",
         subtitulo: "Escavação rápida, novos dragões e colunas completas.",
         slots: [
-          { id: "nav_1", cap: 2, label: "Escave 1 espaço gratuitamente usando uma Carta de Caverna da mão.", type: "imediato", effect: "free_excavate" },
-          { id: "nav_2", cap: 2, label: "Ganhe 1 Moeda e 2 Cartas de Dragão.", type: "imediato", effect: "coin_and_2_dragons" },
-          { id: "nav_3", cap: 2, label: "FIM: Ganhe 3 PV por cada coluna completa com Dragões.", type: "fim", scoreFn: (p) => countFullColumns(p) * 3 },
-          { id: "nav_4", cap: 1, label: "FIM: 6 PV (1 vaga)", type: "fim", scoreFn: () => 6 },
-          { id: "nav_5", cap: 1, label: "FIM: 3 PV (1 vaga)", type: "fim", scoreFn: () => 3 },
-          { id: "nav_6", cap: 99, label: "FIM: 1 PV por marcador (ilimitado)", type: "fim", scoreFn: () => 1 }
+          { id: "nav_1", cap: 1, label: "Escave 1 espaço gratuitamente usando uma Carta de Caverna da sua mão.", type: "imediato", effect: "nav_excavate", can: (p) => handHas(p, "cave") },
+          { id: "nav_2", cap: 1, label: "Pague 1 Carta de Dragão, então jogue 1 Dragão da sua mão gratuitamente.", type: "imediato", effect: "nav_pay_play", can: (p) => p.hand.filter(c => c.cardType === "dragon").length >= 2 },
+          { id: "nav_3", cap: 2, label: "Ganhe 1 Moeda e 2 Cartas de Dragão.", type: "imediato", effect: "coin_and_2_dragons" },
+          { id: "nav_4", cap: 1, label: "FIM: Ganhe 3 PV por cada coluna do seu tabuleiro completamente preenchida com Dragões.", type: "fim", scoreFn: (p) => countFullColumns(p) * 3 },
+          { id: "nav_p6", cap: 1, print: true, label: "FIM: 6 PV impressos (1 vaga)", type: "fim", scoreFn: () => 6 },
+          { id: "nav_p3", cap: 1, print: true, label: "FIM: 3 PV impressos (1 vaga)", type: "fim", scoreFn: () => 3 },
+          { id: "nav_p1", cap: 99, print: true, label: "FIM: 1 PV impresso por marcador (ilimitado)", type: "fim", scoreFn: () => 1 }
         ]
       },
       terras_altas: {
         id: "terras_altas",
         nome: "Guilda das Terras Altas",
-        subtitulo: "Grandes ninhadas de ovos e recursos abundantes.",
+        subtitulo: "Escavações em massa, dragões de graça e cavernas por todo lado.",
         slots: [
-          { id: "ta_1", cap: 2, label: "Bote 3 Ovos em quaisquer espaços de ninho.", type: "imediato", effect: "lay_3_eggs" },
-          { id: "ta_2", cap: 2, label: "Ganhe 3 recursos quaisquer à sua escolha.", type: "imediato", effect: "gain_3_any" },
-          { id: "ta_3", cap: 2, label: "FIM: Ganhe 1 PV para cada 2 Ovos no seu tabuleiro.", type: "fim", scoreFn: (p) => Math.floor(countPlayerEggs(p) / 2) },
-          { id: "ta_4", cap: 1, label: "FIM: 6 PV (1 vaga)", type: "fim", scoreFn: () => 6 },
-          { id: "ta_5", cap: 1, label: "FIM: 3 PV (1 vaga)", type: "fim", scoreFn: () => 3 },
-          { id: "ta_6", cap: 99, label: "FIM: 1 PV por marcador (ilimitado)", type: "fim", scoreFn: () => 1 }
+          { id: "ta_1", cap: 1, label: "Pague 1 Moeda, então escave até 2 espaços gratuitamente usando 2 Cartas de Caverna da sua mão.", type: "imediato", effect: "hl_excavate2", can: (p) => p.coins >= 1 && handHas(p, "cave") },
+          { id: "ta_2", cap: 2, label: "Descarte 1 Carta de Caverna da mão, então jogue 1 Dragão da mão sobre outro Dragão da sua caverna, sem pagar custos (numa caverna preferida dele). O coberto fica por baixo; ovos, recursos e cartas passam ao novo (ovos até a capacidade dele).", type: "imediato", effect: "hl_play", can: (p) => handHas(p, "cave") && guildDragonPlayable(p, "mao", true, false, true) },
+          { id: "ta_3", cap: 1, label: "Ganhe 1 Moeda e 2 Cartas de Caverna.", type: "imediato", effect: "hl_gain" },
+          { id: "ta_4", cap: 1, label: "FIM: Ganhe 1 PV por cada Carta de Caverna no seu tabuleiro (inclusive as cobertas por dragão).", type: "fim", scoreFn: (p) => countExcavatedCards(p) },
+          { id: "ta_p6", cap: 1, print: true, label: "FIM: 6 PV impressos (1 vaga)", type: "fim", scoreFn: () => 6 },
+          { id: "ta_p3", cap: 1, print: true, label: "FIM: 3 PV impressos (1 vaga)", type: "fim", scoreFn: () => 3 },
+          { id: "ta_p1", cap: 99, print: true, label: "FIM: 1 PV impresso por marcador (ilimitado)", type: "fim", scoreFn: () => 1 }
         ]
       },
       floresta_tropical: {
         id: "floresta_tropical",
         nome: "Guilda da Floresta Tropical",
-        subtitulo: "Recursos estocados, cartas inseridas e criação de filhotes.",
+        subtitulo: "Recursos em abundância e dragões sem custo de recurso.",
         slots: [
-          { id: "ft_1", cap: 2, label: "Estoque até 2 recursos do suprimento geral em quaisquer Dragões.", type: "imediato", effect: "tuck_res_2_general" },
-          { id: "ft_2", cap: 2, label: "Insira até 2 Dragões do baralho embaixo de quaisquer Dragões.", type: "imediato", effect: "tuck_deck_2" },
-          { id: "ft_3", cap: 2, label: "FIM: Ganhe 2 PV por cada Filhote no seu tabuleiro.", type: "fim", scoreFn: (p) => getVisibleDragons(p).filter(d => d.card.tam === "filhote").length * 2 },
-          { id: "ft_4", cap: 1, label: "FIM: 6 PV (1 vaga)", type: "fim", scoreFn: () => 6 },
-          { id: "ft_5", cap: 1, label: "FIM: 3 PV (1 vaga)", type: "fim", scoreFn: () => 3 },
-          { id: "ft_6", cap: 99, label: "FIM: 1 PV por marcador (ilimitado)", type: "fim", scoreFn: () => 1 }
+          { id: "ft_1", cap: 1, label: "Pague 1 recurso à sua escolha, então escave 1 espaço gratuitamente com uma Carta de Caverna da sua mão ou da exibição.", type: "imediato", effect: "rf_excavate", can: (p) => totalResourcesCount(p) >= 1 && (handHas(p, "cave") || gameState.displayCaves.length > 0) },
+          { id: "ft_2", cap: 1, label: "Jogue 1 Dragão da sua mão ou da exibição, ignorando todos os custos de recurso.", type: "imediato", effect: "rf_play", can: (p) => guildDragonPlayable(p, "mao", false, true) || guildDragonPlayable(p, "exibicao", false, true) },
+          { id: "ft_3", cap: 1, label: "Ganhe 1 Moeda e 2 recursos à sua escolha.", type: "imediato", effect: "rf_gain" },
+          { id: "ft_4", cap: 2, label: "FIM: Ganhe 1 PV por cada custo de recurso impresso em todos os Dragões de 1 das suas cavernas.", type: "fim", scoreFn: (p) => rainforestEndPoints(p) },
+          { id: "ft_p6", cap: 1, print: true, label: "FIM: 6 PV impressos (1 vaga)", type: "fim", scoreFn: () => 6 },
+          { id: "ft_p3", cap: 1, print: true, label: "FIM: 3 PV impressos (1 vaga)", type: "fim", scoreFn: () => 3 },
+          { id: "ft_p1", cap: 99, print: true, label: "FIM: 1 PV impresso por marcador (ilimitado)", type: "fim", scoreFn: () => 1 }
+        ]
+      },
+      planicies: {
+        id: "planicies",
+        nome: "Guilda das Planícies",
+        subtitulo: "Ovos, cavernas do baralho e dragões gratuitos.",
+        slots: [
+          { id: "pl_1", cap: 2, label: "Pague 1 Ovo, então compre 1 Carta de Caverna do baralho e escave com ela gratuitamente.", type: "imediato", effect: "pl_draw", can: (p) => countPlayerEggs(p) >= 1 && gameState.caveDeck.length > 0 },
+          { id: "pl_2", cap: 1, label: "Pague 2 Ovos, então jogue 1 Dragão da sua mão gratuitamente.", type: "imediato", effect: "pl_play", can: (p) => countPlayerEggs(p) >= 2 && guildDragonPlayable(p, "mao", true, false) },
+          { id: "pl_3", cap: 1, label: "Ganhe 1 Moeda e bote 2 Ovos.", type: "imediato", effect: "pl_gain" },
+          { id: "pl_4", cap: 1, label: "FIM: Ganhe 1 PV por cada 2 Ovos que você tiver (arredonde para baixo).", type: "fim", scoreFn: (p) => Math.floor(countPlayerEggs(p) / 2) },
+          { id: "pl_p6", cap: 1, print: true, label: "FIM: 6 PV impressos (1 vaga)", type: "fim", scoreFn: () => 6 },
+          { id: "pl_p3", cap: 1, print: true, label: "FIM: 3 PV impressos (1 vaga)", type: "fim", scoreFn: () => 3 },
+          { id: "pl_p1", cap: 99, print: true, label: "FIM: 1 PV impresso por marcador (ilimitado)", type: "fim", scoreFn: () => 1 }
         ]
       }
     };
+    function guildSlotCap(sl) {
+      if (sl.cap === 99 || sl.print) return sl.cap;
+      return sl.cap + (gameState && gameState.players && gameState.players.length >= 4 ? 1 : 0);
+    }
+    function handHas(p, type) { return p.hand.some(c => c.cardType === type); }
+    function guildDragonPlayable(p, origem, gratis, nores, cobrir = false) {
+      const src = origem === "exibicao" ? gameState.displayDragons : p.hand.filter(c => c.cardType === "dragon");
+      return src.some(c => pdPlayable(p, c, gratis, null, nores, cobrir));
+    }
+    function rainforestEndPoints(p) {
+      let best = 0;
+      p.caverns.forEach(cav => {
+        let sum = 0;
+        cav.cols.forEach(col => {
+          const c = col.dragonSlot && col.dragonSlot.card && col.dragonSlot.card.custo;
+          if (c) sum += (c.carne || 0) + (c.ouro || 0) + (c.cristal || 0) + (c.leite || 0);
+        });
+        best = Math.max(best, sum);
+      });
+      return best;
+    }
 
     const OBJECTIVE_TILES = [
       { id: "obj_filhotes", titulo: "Filhotes no Tabuleiro", countFn: (p) => getVisibleDragons(p).filter(d => d.card.tam === "filhote").length },
@@ -2215,6 +2255,25 @@
     }
     window.addEventListener("resize", () => { clearTimeout(window.__fitT); window.__fitT = setTimeout(fitBoardToScreen, 120); });
 
+    // Reduz a fonte do texto da carta até caber (evita texto cortado em cartas pequenas, como na Exibição)
+    let __fitTextT = 0;
+    function fitDragonTexts() {
+      cancelAnimationFrame(__fitTextT);
+      __fitTextT = requestAnimationFrame(() => {
+        document.querySelectorAll(".dragon-full .dc-text").forEach(box => {
+          const p = box.querySelector("p");
+          if (!p || box.clientHeight === 0) return;
+          p.style.fontSize = "";
+          let fs = parseFloat(getComputedStyle(p).fontSize);
+          let guard = 0;
+          while (box.scrollHeight > box.clientHeight + 1 && fs > 5 && guard++ < 14) {
+            fs -= 0.4;
+            p.style.fontSize = fs + "px";
+          }
+        });
+      });
+    }
+
     function renderAll() {
       if (!gameState) return;
       renderHUD();
@@ -2231,6 +2290,7 @@
       epDecorate();
       lpDecorate();
       bmBar();
+      fitDragonTexts();
       if (engineOwner) scheduleSync();
     }
 
@@ -2884,7 +2944,7 @@
         const occupants = gameState.guildSlotOccupants[slot.id] || [];
         const isEnd = slot.type === "fim";
         const sockets = [];
-        const shown = slot.cap === 99 ? Math.max(occupants.length, 0) : slot.cap;
+        const shown = slot.cap === 99 ? Math.max(occupants.length, 0) : guildSlotCap(slot);
         for (let k = 0; k < shown; k++) {
           const pid = occupants[k];
           if (pid !== undefined) {
@@ -2923,6 +2983,7 @@
       const closeBtn = document.getElementById("modal-close-btn");
       document.getElementById("modal-title").textContent = title;
       document.getElementById("modal-body").innerHTML = bodyHtml;
+      fitDragonTexts();
 
       const footer = document.getElementById("modal-footer");
       footer.innerHTML = "";
@@ -3285,7 +3346,7 @@
         } else if (stepObj.isBrown && player.guildMarkersUsed < 4) {
           const availableSlots = getGuild().slots.filter(sl => {
             const occ = gameState.guildSlotOccupants[sl.id] || [];
-            return occ.length < sl.cap;
+            return occ.length < guildSlotCap(sl);
           });
 
           if (availableSlots.length > 0) {
@@ -3297,11 +3358,13 @@
                 bodyHtml: `
                   <p class="text-xs text-stone-700">Você alcançou um espaço marrom da trilha! Escolha um espaço disponível no Medalhão Central para colocar 1 dos seus Marcadores (${player.guildMarkersUsed + 1}/4):</p>
                   <div class="space-y-2 mt-2">
-                    ${availableSlots.map(sl => `
-                      <button data-guild-slot="${sl.id}" class="w-full text-left p-3 rounded-xl border border-amber-400 bg-amber-50/80 hover:bg-amber-100 text-xs font-bold text-stone-900 cursor-pointer inline-flex items-center gap-2">
-                        ${getIconHtml("guilda", "w-4 h-4")} <span>${sl.label}</span>
-                      </button>
-                    `).join("")}
+                    ${availableSlots.map(sl => {
+                      const ok = !sl.can || sl.can(player);
+                      return `
+                      <button data-guild-slot="${sl.id}" ${ok ? "" : "disabled"} class="w-full text-left p-3 rounded-xl border border-amber-400 bg-amber-50/80 hover:bg-amber-100 text-xs font-bold text-stone-900 cursor-pointer inline-flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                        ${getIconHtml("guilda", "w-4 h-4")} <span>${sl.label}${ok ? "" : " <em class='font-normal'>(você não pode cumprir agora)</em>"}</span>
+                      </button>`;
+                    }).join("")}
                   </div>
                 `
               });
@@ -3333,35 +3396,81 @@
       return gainGuildStep(player, steps);
     }
 
+    function guildAskChoice(player, title, text, options) {
+      return new Promise(resolve => {
+        openModal({
+          title, owner: player.id, closable: false,
+          bodyHtml: `<p class="text-xs text-stone-700 mb-2">${text}</p><div class="space-y-2">${options.map((o, k) => `<button data-gc="${k}" class="w-full text-left p-3 rounded-xl border border-amber-400 bg-amber-50/80 hover:bg-amber-100 text-xs font-bold text-stone-900 cursor-pointer">${o.label}</button>`).join("")}</div>`
+        });
+        document.querySelectorAll("[data-gc]").forEach(b => { b.onclick = () => { closeModal(); resolve(options[+b.dataset.gc].value); }; });
+      });
+    }
+    async function guildExcavateFrom(player, origem) {
+      // escava gratuitamente com uma carta da mão ou da exibição
+      if (origem === "exibicao") {
+        const got = await promptGainCard(player, "cave", "display");
+        if (got) { addLog(`${player.name} escava de graça com a Caverna #${got.numero} (Guilda).`); await openExcavateModal(got.uid, true, player.id, got.uid); }
+      } else if (handHas(player, "cave")) {
+        addLog(`${player.name} escava de graça com uma Carta de Caverna da mão (Guilda).`);
+        await openExcavateModal(null, true, player.id);
+      } else showToast("Você não tem Cartas de Caverna na mão para escavar.", "warn");
+    }
     async function resolveGuildImmediateBonus(player, effectCode) {
-      if (effectCode === "coin_and_2_dragons") {
-        player.coins++;
-        await promptGainCard(player, "dragon", "any");
-        await promptGainCard(player, "dragon", "any");
-      } else if (effectCode === "lay_3_eggs") {
-        await layEggsForPlayer(player, 3);
-      } else if (effectCode === "gain_3_any") {
-        for (let i = 0; i < 3; i++) await promptChooseResource(player, `Recurso da Guilda (${i + 1}/3)`);
-      } else if (effectCode === "tuck_deck_2") {
-        const dragons = getVisibleDragons(player);
-        if (dragons.length > 0) {
-          for (let i = 0; i < 2; i++) {
-            const c = drawDragonFromDeck();
-            if (c) dragons[0].slot.tuckedCards.push(c);
+      switch (effectCode) {
+        case "nav_excavate":
+          await guildExcavateFrom(player, "mao"); break;
+        case "nav_pay_play":
+          await applyPayChoose(player, { dragao: 1 });
+          await promptPlayDragon(player, { origem: "mao", gratis: true }); break;
+        case "coin_and_2_dragons":
+          player.coins++;
+          await promptGainCard(player, "dragon", "any");
+          await promptGainCard(player, "dragon", "any"); break;
+        case "hl_excavate2": {
+          player.coins -= 1;
+          await guildExcavateFrom(player, "mao");
+          if (handHas(player, "cave")) {
+            const more = await guildAskChoice(player, `${player.name}: escavar mais 1 espaço?`, "Você pode escavar até 2 espaços de graça com Cartas de Caverna da mão.", [{ label: "Sim, escavar mais 1 espaço", value: true }, { label: "Não, terminar", value: false }]);
+            if (more) await guildExcavateFrom(player, "mao");
           }
-          addLog(`${player.name} inseriu 2 Dragões do baralho via bônus da Guilda.`);
+          break;
         }
-      } else if (effectCode === "tuck_res_2_general") {
-        const dragons = getVisibleDragons(player);
-        if (dragons.length > 0) {
-          dragons[0].slot.tuckedResources.push("ouro", "cristal");
-          addLog(`${player.name} estocou 2 recursos do suprimento geral via bônus da Guilda.`);
+        case "hl_play":
+          await applyPayChoose(player, { caverna: 1 });
+          await promptPlayDragon(player, { origem: "mao", gratis: true, cobrir: true }); break;
+        case "hl_gain":
+          player.coins++;
+          await promptGainCard(player, "cave", "any");
+          await promptGainCard(player, "cave", "any"); break;
+        case "rf_excavate": {
+          await applyPayChoose(player, { qualquer: 1 });
+          const canHand = handHas(player, "cave"), canDisp = gameState.displayCaves.length > 0;
+          let origem = canHand ? "mao" : "exibicao";
+          if (canHand && canDisp) origem = await guildAskChoice(player, `${player.name}: escavar com qual Carta de Caverna?`, "Escolha de onde vem a carta usada para escavar gratuitamente.", [{ label: "Da minha mão", value: "mao" }, { label: "Da exibição", value: "exibicao" }]);
+          await guildExcavateFrom(player, origem); break;
         }
-      } else if (effectCode === "free_excavate") {
-        const cavesInHand = player.hand.filter(c => c.cardType === "cave");
-        if (cavesInHand.length > 0) {
-          await openExcavateModal(null, true, player.id);
+        case "rf_play": {
+          const canHand = guildDragonPlayable(player, "mao", false, true), canDisp = guildDragonPlayable(player, "exibicao", false, true);
+          let origem = canHand ? "mao" : "exibicao";
+          if (canHand && canDisp) origem = await guildAskChoice(player, `${player.name}: jogar Dragão de onde?`, "Os custos de recurso serão ignorados (Ovos e Moedas ainda são pagos).", [{ label: "Da minha mão", value: "mao" }, { label: "Da exibição", value: "exibicao" }]);
+          await promptPlayDragon(player, { origem, gratis: false, semRecursos: true }); break;
         }
+        case "rf_gain":
+          player.coins++;
+          for (let k = 0; k < 2; k++) await promptChooseResource(player, `Recurso da Guilda (${k + 1}/2)`);
+          break;
+        case "pl_draw": {
+          await applyPayChoose(player, { ovo: 1 });
+          const drawn = await promptGainCard(player, "cave", "deck");
+          if (drawn) { addLog(`${player.name} comprou a Caverna #${drawn.numero} e escava com ela de graça (Guilda).`); await openExcavateModal(drawn.uid, true, player.id, drawn.uid); }
+          break;
+        }
+        case "pl_play":
+          await applyPayChoose(player, { ovo: 2 });
+          await promptPlayDragon(player, { origem: "mao", gratis: true }); break;
+        case "pl_gain":
+          player.coins++;
+          await layEggsForPlayer(player, 2); break;
       }
     }
 
@@ -3794,9 +3903,10 @@
     function pdSource(player, origem) {
       return origem === "exibicao" ? gameState.displayDragons : player.hand.filter(c => c.cardType === "dragon");
     }
-    function pdCost(card, gratis, discKey) {
+    function pdCost(card, gratis, discKey, nores = false) {
       if (gratis) return {};
       const c = { ...(card.custo || {}) };
+      if (nores) { delete c.carne; delete c.ouro; delete c.cristal; delete c.leite; }
       if (discKey === "ovo" && c.ovo > 0) c.ovo--;
       else if (discKey && discKey.startsWith("r:")) {
         const r = discKey.slice(2);
@@ -3821,30 +3931,38 @@
       }
       return opts;
     }
-    function pdSlots(player, card) {
+    function pdSlots(player, card, cobrir = false) {
       const out = [];
       player.caverns.forEach(cav => {
         if ((card.hab || []).includes(cav.id)) {
+          if (cobrir) {
+            cav.cols.forEach(c => {
+              if (c.dragonSlot) out.push({ cavernId: cav.id, col: c.col, cover: true, label: `Cobrir ${c.dragonSlot.card.nome} em ${CAVERNS_META[cav.id].nome} (Espaço ${c.col + 1})` });
+            });
+            return;
+          }
           const empty = cav.cols.find(c => c.excavated && !c.dragonSlot);
           if (empty) out.push({ cavernId: cav.id, col: empty.col, label: `${CAVERNS_META[cav.id].nome} (Espaço ${empty.col + 1})` });
         }
       });
       return out;
     }
-    function pdPlayable(player, card, gratis, desc) {
-      if (pdSlots(player, card).length === 0) return false;
+    function pdPlayable(player, card, gratis, desc, nores = false, cobrir = false) {
+      if (pdSlots(player, card, cobrir).length === 0) return false;
       const opts = pdDiscOptions(card, desc);
-      if (opts.length === 0) return pdCanPay(player, pdCost(card, gratis, null));
-      return opts.some(o => pdCanPay(player, pdCost(card, gratis, o.key)));
+      if (opts.length === 0) return pdCanPay(player, pdCost(card, gratis, null, nores));
+      return opts.some(o => pdCanPay(player, pdCost(card, gratis, o.key, nores)));
     }
 
     async function promptPlayDragon(player, eff = {}) {
       const origem = eff.origem || "mao";
       const gratis = Boolean(eff.gratis);
       const desc = eff.desconto || null;
+      const nores = Boolean(eff.semRecursos);
+      const cobrir = Boolean(eff.cobrir);
 
       const initial = pdSource(player, origem);
-      if (!initial.some(c => pdPlayable(player, c, gratis, desc))) {
+      if (!initial.some(c => pdPlayable(player, c, gratis, desc, nores, cobrir))) {
         showToast(`${player.name}: nenhum Dragão ${origem === "exibicao" ? "da exibição" : "da mão"} pode ser jogado agora (custo ou espaço insuficiente).`, "warn");
         return null;
       }
@@ -3856,8 +3974,8 @@
           const src = pdSource(player, origem);
           const sel = src.find(c => c.uid === state.uid) || null;
           const opts = sel ? pdDiscOptions(sel, desc) : [];
-          const slots = sel ? pdSlots(player, sel) : [];
-          const cost = sel ? pdCost(sel, gratis, state.disc) : null;
+          const slots = sel ? pdSlots(player, sel, cobrir) : [];
+          const cost = sel ? pdCost(sel, gratis, state.disc, nores) : null;
           const ready = Boolean(sel) && pdCanPay(player, cost) && (opts.length === 0 || Boolean(state.disc));
           const rule = gratis ? "de graça (sem pagar o custo)" : desc ? "com desconto de 1 Ovo ou 1 recurso do custo" : "";
 
@@ -3890,7 +4008,7 @@
                     ${slots.map((s, i) => `
                       <button data-pd-slot="${i}" ${ready ? '' : 'disabled'}
                         class="w-full text-left p-3 rounded-xl border border-stone-300 bg-white hover:bg-emerald-50 disabled:opacity-40 text-xs font-bold cursor-pointer inline-flex items-center gap-2">
-                        ${getIconHtml("dragao", "w-4 h-4")} <span>Colocar em ${s.label}</span>
+                        ${getIconHtml("dragao", "w-4 h-4")} <span>${s.cover ? "" : "Colocar em "}${s.label}</span>
                       </button>`).join("")}
                   </div>
                 </div>` : ""}
@@ -3900,7 +4018,7 @@
 
           const grid = document.getElementById("pd-grid");
           src.forEach(d => {
-            const playable = pdPlayable(player, d, gratis, desc);
+            const playable = pdPlayable(player, d, gratis, desc, nores, cobrir);
             const isSel = d.uid === state.uid;
             const el = createCardElement(d, {
               selectable: playable,
@@ -3938,7 +4056,20 @@
               if (cost.ovo) await payEggs(player, cost.ovo);
               ["carne", "ouro", "cristal", "leite"].forEach(r => { if (cost[r]) player.resources[r] -= cost[r]; });
 
-              player.caverns[slot.cavernId].cols[slot.col].dragonSlot = { card: sel, eggs: 0, tuckedResources: [], tuckedCards: [] };
+              const targetCol = player.caverns[slot.cavernId].cols[slot.col];
+              const under = slot.cover ? targetCol.dragonSlot : null;
+              if (under) {
+                const keep = Math.min(under.eggs || 0, sel.ninhos || 0);
+                const lost = (under.eggs || 0) - keep;
+                targetCol.dragonSlot = {
+                  card: sel, eggs: keep,
+                  tuckedResources: [...(under.tuckedResources || [])],
+                  tuckedCards: [...(under.tuckedCards || []), under.card]
+                };
+                addLog(`${sel.nome} cobriu ${under.card.nome}: ${keep} ovo(s) e tudo que estava embaixo foram transferidos${lost > 0 ? `; ${lost} ovo(s) excedente(s) descartado(s)` : ""}.`);
+              } else {
+                targetCol.dragonSlot = { card: sel, eggs: 0, tuckedResources: [], tuckedCards: [] };
+              }
               gameState.justPlacedSlot = { cavernId: slot.cavernId, col: slot.col };
               gameState.lastActionShowcase = {
                 round: gameState.round,
@@ -4910,7 +5041,7 @@
                     ${validCavernSlots.map((s, idx) => `
                       <button data-ent-slot="${idx}" ${canPayCost ? '' : 'disabled'}
                         class="w-full text-left p-3 rounded-xl border border-stone-300 bg-white hover:bg-emerald-50 disabled:opacity-40 text-xs font-bold cursor-pointer inline-flex items-center gap-2">
-                        ${getIconHtml("dragao", "w-4 h-4")} <span>Colocar em ${s.label}</span>
+                        ${getIconHtml("dragao", "w-4 h-4")} <span>${s.cover ? "" : "Colocar em "}${s.label}</span>
                       </button>
                     `).join("")}
                   </div>`
@@ -6414,7 +6545,7 @@
       if (cancel) {
         return botClick(botFooter(/^(pular|cancelar|não|nao|fechar|não descartar)/i)) || botClick([...byId("modal-footer").querySelectorAll("button")].pop());
       }
-      const sels = ["[data-pd-slot]:not([disabled])", "[data-exc-target]:not([disabled])", "[data-ent-slot]:not([disabled])", "[data-pick-res]", "[data-egg-target]", "[data-guild-slot]",
+      const sels = ["[data-pd-slot]:not([disabled])", "[data-exc-target]:not([disabled])", "[data-ent-slot]:not([disabled])", "[data-pick-res]", "[data-egg-target]", "[data-guild-slot]:not([disabled])", "[data-gc]",
         "[data-choice-idx]:not([disabled])", "#btn-draw-from-deck", "#modal-display-cards > *", "[data-tuck-r]", "[data-tuck-d]", "[data-board-step]", "[data-ins-card]", "[data-cmdi]"];
       for (const s of sels) { const el = box.querySelector(s); if (el) { el.click(); return true; } }
       return botClick(botFooter(/^(sim|confirmar|continuar|entendi|ok)/i)) || botClick(botFooter(/^(pular|cancelar|não|nao|fechar)/i)) || botClick([...byId("modal-footer").querySelectorAll("button")][0]);
@@ -6501,7 +6632,7 @@
         let best = null, bs = -99;
         qa("[data-guild-slot]").forEach(b => {
           const sl = slots.find(x => x.id === b.dataset.guildSlot);
-          if (!sl) return;
+          if (!sl || b.disabled) return;
           const s = sl.type === "fim" ? (sl.scoreFn ? sl.scoreFn(p) : 1) : 2.5;
           if (s > bs) { bs = s; best = b; }
         });
@@ -6841,7 +6972,7 @@
     function sbAutoStep() {
       if (byId("modal-backdrop").classList.contains("hidden")) return false;
       const box = byId("modal-box");
-      const sels = ["[data-pd-slot]:not([disabled])", "[data-pd-disc]:not([data-pd-dsel])", "[data-pd-dragon]:not([data-pd-sel])", "[data-exc-target]:not([disabled])", "[data-pick-res]", "[data-egg-target]", "[data-guild-slot]", "[data-choice-idx]:not([disabled])",
+      const sels = ["[data-pd-slot]:not([disabled])", "[data-pd-disc]:not([data-pd-dsel])", "[data-pd-dragon]:not([data-pd-sel])", "[data-exc-target]:not([disabled])", "[data-pick-res]", "[data-egg-target]", "[data-guild-slot]:not([disabled])", "[data-gc]", "[data-choice-idx]:not([disabled])",
         "#btn-draw-from-deck", "#modal-display-cards > *", "[data-tuck-r]", "[data-tuck-d]", "[data-tuck-hd]", "[data-disc-c]", "[data-pay-c]", "[data-pay-r]", "[data-ins-card]", "[data-cmdi]", "[data-board-step]"];
       const swapBtns = box.querySelectorAll("[data-swap-pos]");
       if (swapBtns.length) {
