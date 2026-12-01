@@ -2319,7 +2319,9 @@
         const isPast = idx < gameState.round - 1;
         const pts = ROUND_OBJECTIVE_POINTS[idx];
         const viewingPlayer = gameState.players[gameState.viewingPlayerIdx];
-        const currentVal = objCount(obj, viewingPlayer);
+        const frozen = viewingPlayer.objectiveVals && viewingPlayer.objectiveVals[idx];
+        const currentVal = isCurrent ? objCount(obj, viewingPlayer) : (isPast ? (frozen != null ? frozen : 0) : "—");
+        const earned = isPast ? (viewingPlayer.objectiveScores[idx] || 0) : null;
 
         objContainer.innerHTML += `
           <div class="rounded-xl border-2 px-2.5 py-2 ${isCurrent ? 'bg-amber-100 border-amber-600 shadow-md' : isPast ? 'bg-stone-200/80 border-stone-400' : 'bg-white border-stone-400'}">
@@ -2329,7 +2331,7 @@
             </div>
             <div class="flex items-center justify-between gap-2 mt-0.5">
               <span class="text-xs font-semibold text-stone-900 leading-tight">${obj.titulo}</span>
-              <span class="shrink-0 min-w-6 text-center px-1.5 rounded-full bg-emerald-700 text-white text-xs font-extrabold" title="Seu progresso">${currentVal}</span>
+              <span class="shrink-0 min-w-6 text-center px-1.5 rounded-full ${isPast ? 'bg-stone-600' : isCurrent ? 'bg-emerald-700' : 'bg-stone-400'} text-white text-xs font-extrabold" title="${isPast ? 'Valor final desta rodada (congelado)' : isCurrent ? 'Seu progresso nesta rodada' : 'Ainda não começou'}">${currentVal}${isPast ? ` → ${earned} PV` : ''}</span>
             </div>
           </div>
         `;
@@ -2860,6 +2862,7 @@
        9. MODAIS INTERATIVOS E MOTOR DE EFEITOS DAS CARTAS
        ========================================================================= */
     function openModal({ title, bodyHtml, footerButtons = [], closable = true, owner = null }) {
+      if (EFFECT_SRC && typeof bodyHtml === "string" && !/data-src-banner/.test(bodyHtml)) bodyHtml = effectSrcBanner() + bodyHtml;
       endMirror();
       document.body.classList.remove("modal-docked-open");
       const backdrop = document.getElementById("modal-backdrop");
@@ -3201,9 +3204,14 @@
     }
 
     async function gainGuildStep(player, steps = 1) {
+      const prevGuildSrc = EFFECT_SRC;
+      try { await _gainGuildStep(player, steps); } finally { EFFECT_SRC = prevGuildSrc; }
+    }
+    async function _gainGuildStep(player, steps = 1) {
       for (let s = 0; s < steps; s++) {
         player.guildPos = (player.guildPos + 1) % 12;
         const stepObj = GUILD_TRACK_STEPS[player.guildPos];
+        EFFECT_SRC = { guild: true, text: `casa #${stepObj.idx} (${stepObj.label})`, owner: player.name };
         addLog(`${player.name} avançou na Guilda do Dragão para a casa #${stepObj.idx} (${stepObj.label}).`);
         showToast(`${player.name} avançou na Guilda: ${stepObj.label}!`, "success");
         renderGuildBoard();
@@ -3294,7 +3302,31 @@
       }
     }
 
+    let EFFECT_SRC = null;
+    function effectSrcBanner() {
+      const e = EFFECT_SRC;
+      if (!e) return "";
+      let txt;
+      if (e.guild) txt = `⚜ Habilidade da <strong>Guilda do Dragão</strong> — ${e.text} · ativada por <strong>${e.owner}</strong>`;
+      else if (e.forOpp) txt = `Benefício da carta <strong>${e.card}</strong> de <strong>${e.owner}</strong>`;
+      else txt = `Habilidade de <strong>${e.card}</strong> (${e.owner})`;
+      return `<div data-src-banner class="mb-3 px-3 py-1.5 rounded-lg bg-[#2c1f18] text-amber-100 text-xs">${txt}</div>`;
+    }
     async function executeEffectList(player, effects, context = {}) {
+      const prevSrc = EFFECT_SRC;
+      try {
+        if (context && context.cavernId !== undefined && !(EFFECT_SRC && EFFECT_SRC.forOpp)) {
+          const cav = player.caverns && player.caverns.find(c => c.id === context.cavernId);
+          const col = cav && cav.cols.find(c => c.col === context.col);
+          const dc = col && col.dragonSlot && col.dragonSlot.card;
+          if (dc) EFFECT_SRC = { card: dc.nome, owner: player.name, forOpp: false };
+        }
+        return await _executeEffectList(player, effects, context);
+      } finally {
+        EFFECT_SRC = prevSrc;
+      }
+    }
+    async function _executeEffectList(player, effects, context = {}) {
       if (!Array.isArray(effects)) return;
 
       for (const eff of effects) {
@@ -3348,6 +3380,11 @@
           }
         } else if (eff.op === "oponentes") {
           const totalP = gameState.players.length;
+          const savedSrc = EFFECT_SRC;
+          if (EFFECT_SRC && !EFFECT_SRC.guild) {
+            EFFECT_SRC = { ...EFFECT_SRC, forOpp: true, owner: player.name };
+            addLog(`${EFFECT_SRC.card} de ${player.name} também afeta os oponentes.`);
+          }
           for (let offset = 1; offset < totalP; offset++) {
             const opp = gameState.players[(player.id + offset) % totalP];
             if (eff.efeito) {
@@ -3356,6 +3393,7 @@
               await executeEffectList(opp, [{ op: "escolha", ...eff.escolha }], context);
             }
           }
+          EFFECT_SRC = savedSrc;
         } else if (eff.op === "escolha") {
           window.__lastEscolha = eff.opcoes;
           const numDiff = eff.diferentes || 1;
