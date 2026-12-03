@@ -1567,8 +1567,13 @@
 </svg>`;
     }
 
+    window.__dragImgs = window.__dragImgs || new Set();
     function getDragonIllustrationSVG(card, cls) {
       try {
+        if (window.__dragImgs.has(card.numero)) {
+          const c = cls ? cls : "w-full h-[72px]";
+          return `<img src="/dragoes/${card.numero}.webp" alt="" loading="lazy" draggable="false" class="${c} dragon-photo" style="${window.__dragCut && window.__dragCut.has(card.numero) ? 'object-fit:contain;object-position:center bottom;filter:drop-shadow(0 2px 3px rgba(40,25,10,.45))' : 'object-fit:cover;border-radius:6px;background:#1c1512'}" onerror="this.outerHTML='';">`;
+        }
         const C = (window.__dragonArtCache = window.__dragonArtCache || {});
         const key = "dgs" + card.numero;
         if (!C[key]) {
@@ -6256,6 +6261,12 @@
           if (!/suprimento geral/i.test(c.texto || "")) return;
           (function fix(x) { if (Array.isArray(x)) x.forEach(fix); else if (x && typeof x === "object") { if (x.op === "estocar" && !x.origem) x.origem = "suprimentoGeral"; Object.values(x).forEach(fix); } })(c.efeito);
         });
+        try {
+          const rl = await fetch("/dragoes/lista.json", { cache: "no-cache" });
+          if (rl.ok) window.__dragImgs = new Set(await rl.json());
+          const rc = await fetch("/dragoes/recortes.json", { cache: "no-cache" });
+          if (rc.ok) window.__dragCut = new Set(await rc.json());
+        } catch (e) {}
         cardsLoaded = true;
         updateDeckStatsBadge();
         renderLobby();
