@@ -171,6 +171,13 @@
     #modal-backdrop.modal-docked #modal-footer { padding: 8px 14px; }
     #modal-backdrop.modal-docked #modal-body .grid-cols-2 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
     #modal-backdrop.modal-docked #modal-body button { padding-top: .45rem; padding-bottom: .45rem; }
+    #modal-backdrop.modal-docked.modal-collapsed #modal-body, #modal-backdrop.modal-docked.modal-collapsed #modal-footer { display: none; }
+    #modal-backdrop.modal-docked #modal-box { border-width: 3px; }
+    body.review-mode #action-buttons-bar, body.review-mode #btn-pass-round, body.review-mode #btn-open-trade-2to1, body.review-mode #floating-turn-banner { display: none !important; }
+    #draft-dragons-list .physical-dragon-card:hover, #draft-caves-list .physical-cave-card:hover { transform: scale(1.5); z-index: 60; position: relative; }
+    #draft-dragons-list, #draft-caves-list { overflow: visible; }
+    body.bm-active #individual-board-panel, body.bm-active #player-hand-panel, body.bm-active header.parchment-panel, body.bm-active #mid-column > .parchment-panel:not(:first-child) { filter: brightness(.5) saturate(.6); transition: filter .25s; pointer-events: none; }
+    body.bm-active #mid-column > .parchment-panel:first-child { position: relative; z-index: 30; box-shadow: 0 0 0 4px #f59e0b, 0 0 36px rgba(245,158,11,.65); }
     body.modal-docked-open #action-buttons-bar, body.modal-docked-open #btn-pass-round, body.modal-docked-open #btn-open-trade-2to1 { pointer-events: none; opacity: .45; }
 
     /* Botão de escolha com a carta inteira dentro (modais) */
@@ -791,6 +798,7 @@
   <!-- ========================================================= -->
   <!-- TELA 4: PLACAR FINAL E PONTUAÇÃO DETALHADA                -->
   <!-- ========================================================= -->
+  <button id="btn-back-score" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] px-5 py-3 rounded-full bg-[#2c1f18] text-amber-100 border-2 border-amber-500 font-display font-bold shadow-2xl cursor-pointer" onclick="reviewBoards(false)">🏆 Voltar ao placar final</button>
   <div id="gameover-screen" class="hidden max-w-5xl mx-auto px-4 py-8">
     <div class="parchment-panel rounded-2xl p-6 sm:p-8">
       <div class="text-center mb-6">
@@ -807,7 +815,10 @@
         <table id="final-score-table" class="w-full text-sm text-left border-collapse"></table>
       </div>
 
-      <div class="flex justify-center">
+      <div class="flex flex-wrap justify-center gap-3">
+        <button id="btn-review-board" onclick="reviewBoards(true)" class="px-6 py-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-600 text-amber-950 font-display font-bold shadow transition cursor-pointer">
+          🗺 Ver tabuleiros
+        </button>
         <button onclick="requestNewMatch()" class="px-6 py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-display font-bold shadow transition cursor-pointer">
           Nova Partida (Voltar à Sala)
         </button>
@@ -825,6 +836,7 @@
     <div id="modal-box" class="parchment-panel rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl border-2 border-[#7c603e]">
       <div class="flex items-center justify-between px-5 py-4 border-b border-stone-300">
         <h3 id="modal-title" class="font-display text-lg font-bold text-stone-900">Título</h3>
+        <button id="modal-collapse-btn" class="hidden mr-2 px-2 py-1 rounded-lg border border-stone-400 bg-white/80 text-[11px] font-bold text-stone-800 cursor-pointer" onclick="(function(){const b=document.getElementById('modal-backdrop');const c=b.classList.toggle('modal-collapsed');document.getElementById('modal-collapse-btn').textContent=c?'▼ Expandir':'▲ Recolher';})()">▲ Recolher</button>
         <button id="modal-close-btn" class="w-8 h-8 rounded-full hover:bg-stone-200/80 flex items-center justify-center text-stone-700 font-bold cursor-pointer">✕</button>
       </div>
       <div id="modal-body" class="p-5 overflow-y-auto space-y-4 text-sm text-stone-800"></div>
@@ -2297,6 +2309,7 @@
       bmBar();
       fitDragonTexts();
       if (engineOwner) scheduleSync();
+      setTimeout(healStuckPass, 600);
     }
 
     function renderPublicLastPlay() {
@@ -2851,6 +2864,7 @@
     function bmFinish(picked) {
       const r = BM && BM.resolve;
       BM = null;
+      document.body.classList.remove("bm-active");
       document.getElementById("pm-bar").classList.add("hidden");
       document.getElementById("pm-bar").classList.remove("bm-bottom");
       document.getElementById("pm-cancel").style.display = "";
@@ -2906,6 +2920,7 @@
     }
     function bmBar() {
       const bar = document.getElementById("pm-bar");
+      document.body.classList.toggle("bm-active", Boolean(BM));
       if (BM) {
         document.getElementById("pm-cancel").style.display = "none";
         document.getElementById("pm-text").textContent = `🃏 Ganhe 1 ${BM.label}: clique numa carta da Exibição${BM.source === "any" ? " ou no Baralho fechado" : ""}`;
@@ -3004,8 +3019,13 @@
       closeBtn.onclick = closeModal;
 
       // Escolhas de recurso/alvo: barra fixa no topo, sem escurecer a tela (dá para ver tabuleiro e mão)
-      const docked = /data-pick-res|data-pay-r|data-tuck-r|data-tuck-d|data-egg-target|data-guild-slot/.test(bodyHtml);
+      const hasCards = /pick-card|pick-grid|physical-|data-card|<img/.test(bodyHtml);
+      const docked = /data-pick-res|data-pay-r|data-tuck-r|data-tuck-d|data-egg-target|data-guild-slot/.test(bodyHtml) ||
+        (!closable && !hasCards && String(bodyHtml).length < 2600);
       backdrop.classList.toggle("modal-docked", docked);
+      backdrop.classList.remove("modal-collapsed");
+      const colBtn = document.getElementById("modal-collapse-btn");
+      if (colBtn) { colBtn.classList.toggle("hidden", !docked); colBtn.textContent = "▲ Recolher"; }
       window.__modalDocked = docked;
 
       const ownerIdx = (owner === null || owner === undefined) ? myIdx : owner;
@@ -3483,16 +3503,18 @@
     function effectSrcBanner() {
       const e = EFFECT_SRC;
       if (!e) return "";
-      let txt;
-      if (e.guild) txt = `⚜ Habilidade da <strong>Guilda do Dragão</strong> — ${e.text} · ativada por <strong>${e.owner}</strong>`;
-      else if (e.forOpp) txt = `Benefício da carta <strong>${e.card}</strong> de <strong>${e.owner}</strong>`;
-      else txt = `Habilidade de <strong>${e.card}</strong> (${e.owner})`;
-      return `<div data-src-banner class="mb-3 px-3 py-1.5 rounded-lg bg-[#2c1f18] text-amber-100 text-xs">${txt}</div>`;
+      let head, txt;
+      if (e.label) { head = e.label; txt = `${e.text || ""}${e.owner ? ` · de <strong>${e.owner}</strong>` : ""}`; }
+      else if (e.guild) { head = "Ação da Guilda do Dragão"; txt = `${e.text} · ativada por <strong>${e.owner}</strong>`; }
+      else if (e.forOpp) { head = "Efeito de carta que afeta os oponentes"; txt = `Carta <strong>${e.card}</strong> de <strong>${e.owner}</strong>`; }
+      else { head = "Habilidade de dragão"; txt = `<strong>${e.card}</strong> (${e.owner})`; }
+      return `<div data-src-banner class="mb-3 rounded-lg bg-[#2c1f18] text-amber-100 overflow-hidden border border-amber-500/60"><div class="px-3 py-0.5 bg-amber-500 text-[#2c1f18] text-[10px] font-extrabold uppercase tracking-wide">${head}</div><div class="px-3 py-1.5 text-xs">${txt}</div></div>`;
     }
     async function executeEffectList(player, effects, context = {}) {
       const prevSrc = EFFECT_SRC;
       try {
-        if (context && context.cavernId !== undefined && !(EFFECT_SRC && EFFECT_SRC.forOpp)) {
+        if (context && context.src) EFFECT_SRC = context.src;
+        else if (context && context.cavernId !== undefined && !(EFFECT_SRC && EFFECT_SRC.forOpp)) {
           const cav = player.caverns && player.caverns.find(c => c.id === context.cavernId);
           const col = cav && cav.cols.find(c => c.col === context.col);
           const dc = col && col.dragonSlot && col.dragonSlot.card;
@@ -3624,8 +3646,32 @@
             if (!accepted) break;
             // "Insira Dragão da mão aqui para ganhar...": o próprio dragão inserido é o pagamento (não descontar duas vezes)
             const insIsPay = eff.pague && eff.pague.dragao && Array.isArray(eff.ganhe) && eff.ganhe[0] && eff.ganhe[0].op === "inserir" && !eff.ganhe[0].origem;
+            const isOpp = gameState.players[gameState.activePlayerIdx].id !== player.id;
+            const snap = isOpp ? { p: JSON.parse(JSON.stringify(player)), shared: JSON.parse(JSON.stringify({ dragonDeck: gameState.dragonDeck, caveDeck: gameState.caveDeck, dragonDiscard: gameState.dragonDiscard, caveDiscard: gameState.caveDiscard, displayDragons: gameState.displayDragons, displayCaves: gameState.displayCaves })) } : null;
             await applyPayChoose(player, insIsPay ? { ...eff.pague, dragao: 0 } : eff.pague);
             await executeEffectList(player, eff.ganhe, context);
+            if (isOpp && snap) {
+              const keep = await new Promise(resolve => {
+                openModal({
+                  title: `${player.name}: troca concluída`,
+                  owner: player.id,
+                  closable: false,
+                  bodyHtml: `<p class="text-xs text-stone-700">Você aceitou a troca (<strong>${payLabel(eff.pague)}</strong>). Se se arrependeu, pode desfazer agora.</p>`,
+                  footerButtons: [
+                    { text: "↩ Desfazer troca", className: "px-4 py-2 rounded-xl border border-red-300 text-red-800 text-xs font-bold cursor-pointer", onClick: () => { closeModal(); resolve(false); } },
+                    { text: "Manter", className: "px-4 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold cursor-pointer", onClick: () => { closeModal(); resolve(true); } }
+                  ]
+                });
+              });
+              if (!keep) {
+                Object.keys(player).forEach(k => delete player[k]);
+                Object.assign(player, snap.p);
+                Object.keys(snap.shared).forEach(k => { if (gameState[k] !== undefined) gameState[k] = snap.shared[k]; });
+                addLog(`${player.name} desfez a troca.`);
+                renderAll();
+                break;
+              }
+            }
           }
         } else if (eff.op === "ativarOutro") {
           const candidates = getVisibleDragons(player).filter(d => d.card.tipo === eff.tipo);
@@ -4934,7 +4980,7 @@
           setTimeout(() => { if (gameState) gameState.justPlacedSlot = null; }, 650);
 
           if (playedCard.efeito && playedCard.efeito.length > 0) {
-            await executeEffectList(player, playedCard.efeito, { cavernId: t.cavernId, col: t.col });
+            await executeEffectList(player, playedCard.efeito, { cavernId: t.cavernId, col: t.col, src: { label: `Ação da ${CAVERNS_META[t.cavernId].nome}`, text: `Efeito da Carta de Caverna #${playedCard.numero} (coluna ${t.col + 1})`, owner: player.name } });
           }
 
           if (t.col === 3) {
@@ -5157,6 +5203,7 @@
         renderCavernsBoard();
         scheduleSync();
         await new Promise(r => setTimeout(r, 320));
+        EFFECT_SRC = { label: `Ação da ${meta.nome} — Explorar`, text: `Passo da coluna ${c + 1} da trilha`, owner: player.name };
 
         if (stepInfo.type === "resource_any") {
           await promptChooseResource(player, `${meta.nome} (Col. ${c + 1}): Ganhe 1 recurso`);
@@ -5198,11 +5245,13 @@
       }
 
       gameState.adventurerPos = null;
+      EFFECT_SRC = null;
       renderAll();
       await finishPlayerTurn();
     }
 
     async function resolveCavernEndBonus(player, cavernId) {
+      EFFECT_SRC = { label: `Ação da ${CAVERNS_META[cavernId].nome} — Fim da trilha`, text: "Bônus por completar a trilha", owner: player.name };
       addLog(`${player.name} completou toda a trilha de ${CAVERNS_META[cavernId].nome}!`);
       if (cavernId === 0) {
         await promptTuckResource(player, "qualquer", 2);
@@ -5262,12 +5311,32 @@
       renderAll();
     }
 
+    let turnAdvancing = false;
     async function confirmPlayerTurn() {
-      const player = gameState.players[gameState.activePlayerIdx];
-      gameState.pendingTurnConfirmation = false;
-      await enforceEndOfTurnLimits(player);
-      refillDisplay();
-      await advanceToNextPlayer();
+      if (turnAdvancing) return;
+      turnAdvancing = true;
+      try {
+        const player = gameState.players[gameState.activePlayerIdx];
+        gameState.pendingTurnConfirmation = false;
+        await enforceEndOfTurnLimits(player);
+        refillDisplay();
+        await advanceToNextPlayer();
+      } finally {
+        turnAdvancing = false;
+      }
+    }
+
+    // Rede de segurança: se o jogador ativo (eu) já passou e nada está pendente, avança a vez sozinho.
+    function healStuckPass() {
+      if (!gameState || gameState.phase !== "game" || turnAdvancing || SANDBOX) return;
+      if (!engineOwner || gameState.pendingTurnConfirmation) return;
+      const ap = gameState.players[gameState.activePlayerIdx];
+      if (!ap || !ap.passed || ap.isBot || gameState.activePlayerIdx !== myIdx) return;
+      if (typeof PM !== "undefined" && PM) return;
+      if (!document.getElementById("modal-backdrop").classList.contains("hidden")) return;
+      turnAdvancing = true;
+      addLog(`${ap.name} já tinha passado: avançando a vez automaticamente.`);
+      advanceToNextPlayer().finally(() => { turnAdvancing = false; });
     }
 
     async function enforceEndOfTurnLimits(player) {
@@ -5374,8 +5443,13 @@
         p.passed = false;
         p.coins += 6;
         p.caverns.forEach(c => c.explorationsThisRound = 0);
+      }
+      gameState.pendingTurnConfirmation = false;
+      for (const p of gameState.players) {
         if (countAvailableNestSpace(p) > 0) {
+          EFFECT_SRC = { label: "Início da nova rodada", text: "Cada jogador bota 1 ovo", owner: p.name };
           await layEggsForPlayer(p, 1);
+          EFFECT_SRC = null;
         }
       }
 
@@ -5383,8 +5457,8 @@
       gameState.turnStartedAt = Date.now();
       gameState.viewingPlayerIdx = myIdx;
       gameState.pendingTurnConfirmation = false;
-      saveTurnSnapshot();
       addLog(`Rodada ${gameState.round} começou! Todos receberam +6 Moedas e +1 Ovo. Jogador Inicial: ${gameState.players[gameState.firstPlayerIdx].name}.`);
+      saveTurnSnapshot();
       renderAll();
       flushSync();
     }
@@ -5504,6 +5578,14 @@
         }
       });
       return pts;
+    }
+
+    function reviewBoards(on) {
+      document.getElementById("gameover-screen").classList.toggle("hidden", on);
+      document.getElementById("game-screen").classList.toggle("hidden", !on);
+      document.getElementById("btn-back-score").classList.toggle("hidden", !on);
+      document.body.classList.toggle("review-mode", on);
+      if (on) renderAll();
     }
 
     function showFinalScoreboard() {
